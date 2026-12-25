@@ -44,7 +44,8 @@ on-device translation that works offline once a language is downloaded.
 | Swipe | move | zoom | scroll |
 | Double tap | exit the app | back to the menu | back to the menu |
 
-Only the part inside the green frame is read, so keep the facing page out of it. To do that, put the
+After the tap the app waits 1 to 3 seconds, until your head is still, because the tap itself shakes
+the photo. Only the part inside the green frame is read, so keep the facing page out of it. To do that, put the
 frame's inner edge on the fold: its **left** edge when reading a right-hand page, its **right** edge
 when reading a left-hand page. Then zoom until the page fills the frame. The line above the
 translation shows how well the page was read; under 70% it asks for a retake.
@@ -80,8 +81,9 @@ file exists.
 
 1. On the glasses, turn **Show original** on. Original text already wrong: the photo is the problem.
    Original right but translation wrong: the translator is.
-2. **Save photos** (on by default) keeps every page as `DCIM/Camera/page_<time>.jpg` on the glasses.
-   Fetch them: `adb pull /sdcard/DCIM/Camera`, or look for them in Hi Rokid's gallery (untested).
+2. **Save photos** (on by default) keeps every page as `DCIM/Camera/page_<time>.jpg` plus a record of
+   the lines read, their confidence, the translation and the timings.
+   `scripts/pull-pages.sh [ip:port]` copies both into `pages/`, which git ignores.
 3. Replay them on the emulator: copy them to `files/replay/` in the app's private storage (with
    `run-as`), run `ReplayTest`, read `adb logcat -s REPLAY`. It logs exposure, confidence, detected
    language, text read and translation.
@@ -89,6 +91,18 @@ file exists.
 Measured on 2026-12-25 with an artificially degraded French page: blur causes gibberish, small
 print does not (fine down to 19 px per line). Misread words pass through the translator unchanged
 or become random English.
+
+### Connect over Wi-Fi
+
+The glasses and the computer must be on the same network. In the app's menu open **Connect to a PC**:
+
+1. First time only: it shows "About". Tap **Build number** seven times, then open the row again.
+2. Turn on **Wireless debugging** and open it. Choose **Pair device with pairing code** and keep that
+   screen open.
+3. `adb pair <ip:port>` with the address and code shown there, then `adb connect <ip:port>` with the
+   *other* address, on the main Wireless debugging screen.
+
+Turn wireless debugging off when done: it gives a paired computer full access to the glasses.
 
 ## Limits
 

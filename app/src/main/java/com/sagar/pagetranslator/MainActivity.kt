@@ -2,10 +2,13 @@ package com.sagar.pagetranslator
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -21,6 +24,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Home: swipe picks a row, tap opens it. Aim: fit the page in the frame, swipe zooms, tap takes the
@@ -114,7 +120,8 @@ class MainActivity : ComponentActivity() {
                 1 -> show(Screen.PICK_BOOK, Languages.books().indexOf(book))
                 2 -> show(Screen.PICK_TARGET, Languages.targets().indexOf(target))
                 3 -> { showOriginal = !showOriginal; render() }
-                else -> { savePhotos = !savePhotos; render() }
+                4 -> { savePhotos = !savePhotos; render() }
+                else -> openDebuggingSettings()
             }
             Screen.PICK_BOOK -> { book = Languages.books()[selected]; show(Screen.HOME) }
             Screen.PICK_TARGET -> { target = Languages.targets()[selected]; show(Screen.HOME) }
@@ -149,6 +156,7 @@ class MainActivity : ComponentActivity() {
             "Into: ${Languages.name(target)}",
             "Show original: ${if (showOriginal) "on" else "off"}",
             "Save photos: ${if (savePhotos) "on" else "off"}",
+            "Connect to a PC",
         )
         Screen.PICK_BOOK -> Languages.books().map(Languages::name)
         Screen.PICK_TARGET -> Languages.targets().map(Languages::name)
@@ -199,17 +207,29 @@ class MainActivity : ComponentActivity() {
         if (job?.isActive == true) return
         work {
             status.text = "Hold still…"
-            val photo = testPage() ?: camera.shoot(savePhotos)
+            val name = "page_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+            val log = StringBuilder("app ${BuildConfig.VERSION_NAME} book=$book target=$target zoom=$zoom\n")
+            fun record(line: String) { log.append(line).append('\n') }
+            record(awaitStill(this))
+            val photo = testPage() ?: camera.shoot(name.takeIf { savePhotos })
             closeViewfinder()
             showPage("")
-            PageTranslator(applicationContext).translate(
-                photo, 0, book, target,
-                onStatus = { status.text = it },
-                onParagraph = { original, translated ->
-                    val text = if (showOriginal) "[$original]\n$translated" else translated
-                    body.append(if (body.length() == 0) text else "\n\n$text")
-                },
-            )
+            try {
+                PageTranslator(applicationContext).translate(
+                    photo, 0, book, target,
+                    onStatus = { status.text = it; record("status $it") },
+                    record = ::record,
+                    onParagraph = { original, translated ->
+                        record("read $original")
+                        record("translated $translated")
+                        val text = if (showOriginal) "[$original]\n$translated" else translated
+                        body.append(if (body.length() == 0) text else "\n\n$text")
+                    },
+                )
+            } finally {
+                // Next to the photo of the same name, for scripts/pull-pages.sh.
+                if (savePhotos) File(getExternalFilesDir("pages"), "$name.txt").writeText(log.toString())
+            }
         }
     }
 
@@ -233,6 +253,20 @@ class MainActivity : ComponentActivity() {
     private fun testPage(): Bitmap? =
         File(filesDir, "test-page.jpg").takeIf { BuildConfig.DEBUG && it.exists() }
             ?.let { BitmapFactory.decodeFile(it.path) }
+
+    /** Wireless debugging lives in developer options; those stay hidden until Build number is tapped 7 times. */
+    private fun openDebuggingSettings() {
+        val unlocked = Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        try {
+            startActivity(
+                Intent(if (unlocked) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS),
+            )
+        } catch (e: ActivityNotFoundException) {
+            Log.e("PageTranslator", "no settings screen", e)
+            status.text = "Not available"
+            showPage("These glasses do not offer that settings screen.")
+        }
+    }
 
     private fun keepScreenOn(on: Boolean) {
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON

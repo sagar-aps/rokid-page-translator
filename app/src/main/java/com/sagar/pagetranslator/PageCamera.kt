@@ -22,9 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.coroutines.resumeWithException
 
 /** Live viewfinder plus one still per page. Open only while aiming, to spare the battery. */
@@ -77,21 +74,20 @@ class PageCamera(private val activity: ComponentActivity) {
     }
 
     /** The upright page, cropped to the frame. */
-    suspend fun shoot(save: Boolean): Bitmap {
+    suspend fun shoot(saveAs: String?): Bitmap {
         val capture = capture ?: throw PageException("The camera is not ready yet. Tap again.")
         return capture.await().use {
-            if (save) savePhoto(it)
+            if (saveAs != null) savePhoto(it, saveAs)
             it.toBitmap().turned(it.imageInfo.rotationDegrees).croppedToPage()
         }
     }
 
     /** Keeps the untouched JPEG (with its exposure data) in the gallery, to diagnose bad pages. */
-    private suspend fun savePhoto(image: ImageProxy) = withContext(Dispatchers.IO) {
+    private suspend fun savePhoto(image: ImageProxy, name: String) = withContext(Dispatchers.IO) {
         val buffer = image.planes[0].buffer.duplicate().apply { rewind() }
         val jpeg = ByteArray(buffer.remaining()).also(buffer::get)
-        val name = "page_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date()) + ".jpg"
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
         }

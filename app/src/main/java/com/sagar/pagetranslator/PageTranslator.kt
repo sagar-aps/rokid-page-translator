@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
@@ -35,10 +36,16 @@ class PageTranslator(private val context: Context) {
         book: String,
         target: String,
         onStatus: (String) -> Unit,
+        record: (String) -> Unit = {},
         onParagraph: (original: String, translated: String) -> Unit,
     ) {
         onStatus("Reading the page…")
+        val started = SystemClock.elapsedRealtime()
         val text = recognize(photo, rotation, book)
+        record("photo ${photo.width}x${photo.height}, read in ${SystemClock.elapsedRealtime() - started} ms")
+        text.textBlocks.flatMap { it.lines }.forEach {
+            record("line %.2f %s %s".format(Locale.ROOT, it.confidence, it.boundingBox?.toShortString(), it.text))
+        }
         val paragraphs = paragraphs(text, book)
         if (paragraphs.isEmpty()) {
             throw PageException("No text found.\n\nLook straight at the page, in good light, and tap again.")

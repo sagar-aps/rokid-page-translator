@@ -11,8 +11,8 @@ android {
         applicationId = "com.sagar.pagetranslator"
         minSdk = 29
         targetSdk = 32 // the glasses run Android 12 (API 32)
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The glasses are arm64. For the x86_64 emulator: -Pabi=x86_64
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") }
