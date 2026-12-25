@@ -1,0 +1,246 @@
+package com.sagar.pagetranslator
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.view.PreviewView
+import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * Home: swipe picks a row, tap opens it. Aim: fit the page in the frame, swipe zooms, tap takes the
+ * photo. Page: swipe scrolls, tap aims at the next page. Double tap goes home, and exits there.
+ */
+@SuppressLint("SetTextI18n") // English-only interface
+class MainActivity : ComponentActivity() {
+
+    private enum class Screen { HOME, AIM, PAGE, PICK_BOOK, PICK_TARGET }
+
+    private lateinit var status: TextView
+    private lateinit var scroll: ScrollView
+    private lateinit var body: TextView
+    private lateinit var viewfinder: View
+    private lateinit var preview: PreviewView
+    private val camera by lazy { PageCamera(this) }
+
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private var book: String
+        get() = prefs.getString("book", null) ?: Languages.AUTO
+        set(value) = prefs.edit { putString("book", value) }
+    private var target: String
+        get() = prefs.getString("target", null) ?: "en"
+        set(value) = prefs.edit { putString("target", value) }
+
+    private var showOriginal: Boolean
+        get() = prefs.getBoolean("showOriginal", false)
+        set(value) = prefs.edit { putBoolean("showOriginal", value) }
+    private var savePhotos: Boolean
+        get() = prefs.getBoolean("savePhotos", true)
+        set(value) = prefs.edit { putBoolean("savePhotos", value) }
+
+    private var zoom: Float
+        get() = prefs.getFloat("zoom", 1f)
+        set(value) = prefs.edit { putFloat("zoom", value) }
+
+    private var screen = Screen.HOME
+    private var selected = 0
+    private var job: Job? = null
+
+    private val swipes = SwipeDetector(::onSwipe)
+    private val flushSwipe = Runnable { swipes.flush() }
+
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) aim() else showPage("Camera access is needed to read the page.\n\nTap to try again.")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.main)
+        status = findViewById(R.id.status)
+        scroll = findViewById(R.id.scroll)
+        body = findViewById(R.id.body)
+        viewfinder = findViewById(R.id.viewfinder)
+        preview = findViewById(R.id.preview)
+        preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        preview.scaleType = PreviewView.ScaleType.FIT_CENTER
+        show(Screen.HOME)
+    }
+
+    @Suppress("RestrictedApi") // lint false positive: this is Activity's public method
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (event.keyCode in SwipeDetector.TAP_KEYS) {
+            // On release, so that a long press (system assistant) is not also a tap.
+            if (!down && !event.isCanceled) onTap()
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (screen == Screen.HOME) return super.dispatchKeyEvent(event)
+            if (!down && !event.isCanceled) show(Screen.HOME)
+            return true
+        }
+        if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (down) {
+                body.removeCallbacks(flushSwipe)
+                swipes.onKeyDown(event.keyCode)
+                if (swipes.waiting) body.postDelayed(flushSwipe, SwipeDetector.PAIR_WINDOW_MS)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun onTap() {
+        when (screen) {
+            Screen.PAGE -> aim()
+            Screen.AIM -> translatePage()
+            Screen.HOME -> when (selected) {
+                0 -> aim()
+                1 -> show(Screen.PICK_BOOK, Languages.books().indexOf(book))
+                2 -> show(Screen.PICK_TARGET, Languages.targets().indexOf(target))
+                3 -> { showOriginal = !showOriginal; render() }
+                else -> { savePhotos = !savePhotos; render() }
+            }
+            Screen.PICK_BOOK -> { book = Languages.books()[selected]; show(Screen.HOME) }
+            Screen.PICK_TARGET -> { target = Languages.targets()[selected]; show(Screen.HOME) }
+        }
+    }
+
+    private fun onSwipe(direction: Int) {
+        if (screen == Screen.AIM) {
+            zoom = camera.zoomTo(zoom * if (direction > 0) ZOOM_STEP else 1 / ZOOM_STEP)
+        } else if (screen == Screen.PAGE) {
+            // Keep a little overlap so the eye finds its place.
+            scroll.smoothScrollBy(0, direction * scroll.height * 3 / 4)
+        } else {
+            selected = Math.floorMod(selected + direction, rows().size)
+            render()
+        }
+    }
+
+    private fun show(next: Screen, row: Int = 0) {
+        job?.cancel()
+        keepScreenOn(false)
+        closeViewfinder()
+        screen = next
+        selected = row.coerceAtLeast(0)
+        render()
+    }
+
+    private fun rows(): List<String> = when (screen) {
+        Screen.HOME -> listOf(
+            "Translate page",
+            "Book: ${Languages.name(book)}",
+            "Into: ${Languages.name(target)}",
+            "Show original: ${if (showOriginal) "on" else "off"}",
+            "Save photos: ${if (savePhotos) "on" else "off"}",
+        )
+        Screen.PICK_BOOK -> Languages.books().map(Languages::name)
+        Screen.PICK_TARGET -> Languages.targets().map(Languages::name)
+        Screen.AIM, Screen.PAGE -> emptyList()
+    }
+
+    private fun render() {
+        val rows = rows()
+        status.text = when (screen) {
+            Screen.PICK_BOOK -> "Book language · swipe, tap to choose"
+            Screen.PICK_TARGET -> "Translate into · swipe, tap to choose"
+            else -> "Swipe to move · tap to open"
+        }
+        // A window of rows around the selection, so long lists need no scrolling.
+        val first = (selected - VISIBLE_ROWS / 2).coerceIn(0, maxOf(0, rows.size - VISIBLE_ROWS))
+        body.text = rows.withIndex().drop(first).take(VISIBLE_ROWS)
+            .joinToString("\n") { (i, row) -> (if (i == selected) "▶ " else "    ") + row }
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun showPage(text: String) {
+        screen = Screen.PAGE
+        body.text = text
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun closeViewfinder() {
+        camera.close()
+        viewfinder.visibility = View.GONE
+        scroll.visibility = View.VISIBLE
+    }
+
+    private fun aim() {
+        if (job?.isActive == true) return // a tap while a page is being translated must not drop it
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            askCamera.launch(Manifest.permission.CAMERA)
+            return
+        }
+        keepScreenOn(true)
+        screen = Screen.AIM
+        status.text = "Fit the page in the frame · swipe zooms · tap"
+        scroll.visibility = View.GONE
+        viewfinder.visibility = View.VISIBLE
+        work { camera.open(preview, findViewById(R.id.frame), zoom) }
+    }
+
+    private fun translatePage() {
+        if (job?.isActive == true) return
+        work {
+            status.text = "Hold still…"
+            val photo = testPage() ?: camera.shoot(savePhotos)
+            closeViewfinder()
+            showPage("")
+            PageTranslator(applicationContext).translate(
+                photo, 0, book, target,
+                onStatus = { status.text = it },
+                onParagraph = { original, translated ->
+                    val text = if (showOriginal) "[$original]\n$translated" else translated
+                    body.append(if (body.length() == 0) text else "\n\n$text")
+                },
+            )
+        }
+    }
+
+    /** Runs one step at a time; any failure is shown on the page. */
+    private fun work(step: suspend () -> Unit) {
+        job = lifecycleScope.launch {
+            try {
+                step()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("PageTranslator", "page failed", e)
+                closeViewfinder()
+                status.text = "Tap to try again"
+                showPage((e as? PageException)?.message ?: "Something went wrong:\n${e.message}")
+            }
+        }
+    }
+
+    /** Debug builds read files/test-page.jpg instead of the camera when it exists. */
+    private fun testPage(): Bitmap? =
+        File(filesDir, "test-page.jpg").takeIf { BuildConfig.DEBUG && it.exists() }
+            ?.let { BitmapFactory.decodeFile(it.path) }
+
+    private fun keepScreenOn(on: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    private companion object {
+        const val VISIBLE_ROWS = 9
+        const val ZOOM_STEP = 1.25f
+    }
+}

@@ -1,0 +1,16 @@
+# rokid-page-translator
+
+Standalone Android app for Rokid Glasses: frame a book page, tap, scroll its translation.
+Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
+(sagar-aps/rokid-page-translator).
+
+- Runs only on the glasses (Android 12, API 32, 480x640, green on black, black = transparent). No
+  Rokid SDK: it needs only the camera and key events.
+- Assume no Google Play services: use ML Kit's bundled artifacts, never the `play-services-*` ones.
+- One swipe arrives as two arrow keys. All key handling goes through `SwipeDetector`.
+- `PageText` stays free of Android types so it is tested on the JVM.
+- Never pass a rotation to ML Kit: it returns the lines in the wrong order. Rotate the bitmap first
+  (`PageTranslator.recognize`; `PageTranslatorTest` covers all four orientations).
+- On an x86_64 machine without KVM access the emulator needs `ANDROID_I_WANT_MY_TCG=yes` and
+  `-accel off`; it is very slow. If `.tools/env.sh` exists, source it for the JDK and SDK.
+- Photos of book pages are copyrighted and personal: never commit them.
