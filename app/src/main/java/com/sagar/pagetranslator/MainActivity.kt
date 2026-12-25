@@ -256,11 +256,13 @@ class MainActivity : ComponentActivity() {
 
     /** Wireless debugging lives in developer options; those stay hidden until Build number is tapped 7 times. */
     private fun openDebuggingSettings() {
-        val unlocked = Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        val developer = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        // Until the seven taps, this resolves to a "...DisabledActivity" that closes at once. The global
+        // "developer options enabled" flag is no proof: it can be set without unlocking the screen.
+        val handler = developer.resolveActivity(packageManager)
+        val unlocked = handler != null && "Disabled" !in handler.className
         try {
-            startActivity(
-                Intent(if (unlocked) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS),
-            )
+            startActivity(if (unlocked) developer else Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         } catch (e: ActivityNotFoundException) {
             Log.e("PageTranslator", "no settings screen", e)
             status.text = "Not available"
