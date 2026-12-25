@@ -100,3 +100,7 @@ The touchpad key sequences come from
 [Lightmeter-for-Rokidglasses](https://github.com/NNYTKHJ/Lightmeter-for-Rokidglasses); other Rokid
 projects are listed in [awesome-rokid](https://github.com/Anezium/awesome-rokid). Not affiliated
 with Rokid or Google.
+
+## Licence
+
+[MIT](LICENSE). ML Kit is used under Google's own terms.
