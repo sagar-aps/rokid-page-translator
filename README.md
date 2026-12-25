@@ -44,7 +44,9 @@ on-device translation that works offline once a language is downloaded.
 | Swipe | move | zoom | scroll |
 | Double tap | exit the app | back to the menu | back to the menu |
 
-Only the part inside the green frame is read, so keep the facing page out of it. The line above the
+Only the part inside the green frame is read, so keep the facing page out of it. To do that, put the
+frame's inner edge on the fold: its **left** edge when reading a right-hand page, its **right** edge
+when reading a left-hand page. Then zoom until the page fills the frame. The line above the
 translation shows how well the page was read; under 70% it asks for a retake.
 
 Long press stays with the Rokid assistant. The menu sets the book's language (default:

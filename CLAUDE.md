@@ -14,3 +14,6 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - On an x86_64 machine without KVM access the emulator needs `ANDROID_I_WANT_MY_TCG=yes` and
   `-accel off`; it is very slow. If `.tools/env.sh` exists, source it for the JDK and SDK.
 - Photos of book pages are copyrighted and personal: never commit them.
+- The reader leaves out the facing page by putting one frame edge on the fold (left edge for a
+  right-hand page, right edge for a left-hand page). Automatic page detection must keep that rule:
+  the fold is the side with the least contrast, so it is the one to infer.
