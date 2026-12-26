@@ -24,3 +24,6 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - Measured on the glasses: no Google services, 4 cores, 1.8 GB RAM, gyroscope present, 12 MP photos at
   f/2.25 with 1/30 to 1/20 s exposure indoors (blur risk). `adb install` is refused by the firmware.
 - Accuracy is scored against real pages in `pages/` (ignored): `truth.txt` holds what they say.
+- Hand over only files from `dist/` (ignored by git), named with the version: an emulator build was once
+  handed over
+  from `build/`. `page_exit_*` and `page_crash_*` records say why the app stopped.

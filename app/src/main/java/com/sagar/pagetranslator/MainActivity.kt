@@ -31,7 +31,7 @@ import java.util.Locale
 
 /**
  * Home: swipe picks a row, tap opens it. Aim: fit the page in the frame, swipe zooms, tap takes the
- * photo. Page: swipe scrolls, tap aims at the next page. Double tap goes home, and exits there.
+ * photo. Page: swipe scrolls, tap aims at the next page. Double tap goes home; twice there, exits.
  */
 @SuppressLint("SetTextI18n") // English-only interface
 class MainActivity : ComponentActivity() {
@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private var screen = Screen.HOME
     private var selected = 0
     private var job: Job? = null
+    private var lastTap = 0L
+    private var leaveAsked = 0L
 
     private val swipes = SwipeDetector(::onSwipe)
     private val flushSwipe = Runnable { swipes.flush() }
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) ExitLog.save(applicationContext)
         setContentView(R.layout.main)
         status = findViewById(R.id.status)
         scroll = findViewById(R.id.scroll)
@@ -106,12 +109,14 @@ class MainActivity : ComponentActivity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         if (event.keyCode in SwipeDetector.TAP_KEYS) {
             // On release, so that a long press (system assistant) is not also a tap.
-            if (!down && !event.isCanceled) onTap()
+            if (!down && !event.isCanceled) {
+                lastTap = event.eventTime
+                onTap()
+            }
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (screen == Screen.HOME) return super.dispatchKeyEvent(event)
-            if (!down && !event.isCanceled) show(Screen.HOME)
+            if (!down && !event.isCanceled) onDoubleTap(event.eventTime)
             return true
         }
         if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -123,6 +128,23 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Two quick taps reach the app as "back". Someone tapping again while the photo is being taken must
+     * not lose the page, let alone the app, so that is ignored, and leaving takes two double taps.
+     */
+    private fun onDoubleTap(time: Long) {
+        val takingPhoto = screen == Screen.AIM && job?.isActive == true
+        when {
+            takingPhoto || time - lastTap < IMPATIENT_MS -> Unit
+            screen != Screen.HOME -> show(Screen.HOME)
+            time - leaveAsked < LEAVE_MS -> finish()
+            else -> {
+                leaveAsked = time
+                status.text = "Double tap again to leave"
+            }
+        }
     }
 
     private fun onTap() {
@@ -184,7 +206,7 @@ class MainActivity : ComponentActivity() {
         status.text = when (screen) {
             Screen.PICK_BOOK -> "Translate from · swipe, tap to choose"
             Screen.PICK_TARGET -> "Translate to · swipe, tap to choose"
-            else -> "Swipe to move · tap to open"
+            else -> "Page Translator ${BuildConfig.VERSION_NAME} · swipe, tap"
         }
         // A window of rows around the selection, so long lists need no scrolling.
         val first = (selected - VISIBLE_ROWS / 2).coerceIn(0, maxOf(0, rows.size - VISIBLE_ROWS))
@@ -327,5 +349,7 @@ class MainActivity : ComponentActivity() {
         const val VISIBLE_ROWS = 9
         const val ZOOM_STEP = 1.25f
         const val MAX_ZOOM = 4f
+        const val IMPATIENT_MS = 1500L
+        const val LEAVE_MS = 4000L
     }
 }

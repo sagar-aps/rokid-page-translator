@@ -42,7 +42,7 @@ on-device translation that works offline once a language is downloaded.
 | --- | --- | --- | --- |
 | Tap | open the row | take the photo | aim at the next page |
 | Swipe | move | zoom | scroll |
-| Double tap | exit the app | back to the menu | back to the menu |
+| Double tap | twice: exit the app | back to the menu | back to the menu |
 
 After the tap the app waits 1 to 3 seconds, until your head is still, because the tap itself shakes
 the photo. Only the part inside the green frame is read, and of that only the main column of text, so the facing
@@ -63,9 +63,10 @@ that it works offline.
 
 ## Install
 
-1. Copy `app/build/outputs/apk/release/app-release.apk` (21 MB) to the phone.
+1. Build, then copy the arm64 release APK to `dist/PageTranslator-<version>.apk` and from there to the
+   phone. The `build/` folders may hold x86 test builds, which do not install on the glasses.
 2. Hi Rokid → Home → Toolbox → Glasses App Management → pick the APK. (Labels vary by version.)
-3. Open **Page Translator** on the glasses and allow the camera.
+3. Open **Page Translator** on the glasses, check the version in the menu, and allow the camera.
 
 With the Rokid data cable (the plain one only charges), and the ADB switch on under Hi Rokid →
 Settings → Developer: `adb install -r app-debug.apk`.
