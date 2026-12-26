@@ -25,6 +25,7 @@ class PageException(message: String) : Exception(message)
 /** Photo -> text -> translation, all on the device. */
 class PageTranslator(private val context: Context) {
 
+    /** Recycles [photo] once it is read, to leave the memory to the translator. */
     suspend fun translate(
         photo: Bitmap,
         rotation: Int,
@@ -37,7 +38,9 @@ class PageTranslator(private val context: Context) {
         onStatus("Reading the page…")
         val started = SystemClock.elapsedRealtime()
         val lines = lines(recognize(photo, rotation, book))
-        record("photo ${photo.width}x${photo.height}, read in ${SystemClock.elapsedRealtime() - started} ms")
+        val size = "${photo.width}x${photo.height}"
+        photo.recycle()
+        record("photo $size, read in ${SystemClock.elapsedRealtime() - started} ms")
         val page = PageText.mainColumn(lines.map { it.first })
         lines.forEach { (line, confidence) ->
             record(

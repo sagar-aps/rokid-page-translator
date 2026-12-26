@@ -25,6 +25,17 @@ object PageFrame {
         return Box(((width - w) / 2).toInt(), ((height - h) / 2).toInt(), w.toInt(), h.toInt())
     }
 
+    /**
+     * The same box in the photo as the sensor stored it, given the clockwise [rotation] that makes the
+     * photo upright. [width] and [height] are those of the stored photo.
+     */
+    fun beforeRotation(upright: Box, width: Int, height: Int, rotation: Int): Box = when (rotation) {
+        90 -> Box(upright.top, height - upright.left - upright.width, upright.height, upright.width)
+        180 -> Box(width - upright.left - upright.width, height - upright.top - upright.height, upright.width, upright.height)
+        270 -> Box(width - upright.top - upright.height, upright.left, upright.height, upright.width)
+        else -> upright
+    }
+
     /** Where a picture of this shape lands when fitted, centred, into a view. */
     fun fitted(viewWidth: Int, viewHeight: Int, pictureWidth: Int, pictureHeight: Int): Box {
         val scale = minOf(viewWidth.toDouble() / pictureWidth, viewHeight.toDouble() / pictureHeight)

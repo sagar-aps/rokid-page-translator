@@ -66,6 +66,8 @@ that it works offline.
 1. Build, then copy the arm64 release APK to `dist/PageTranslator-<version>.apk` and from there to the
    phone. The `build/` folders may hold x86 test builds, which do not install on the glasses.
 2. Hi Rokid → Home → Toolbox → Glasses App Management → pick the APK. (Labels vary by version.)
+   If it refuses: on the phone, Wi-Fi on, hotspot and VPN off, and location for Hi Rokid set to
+   **always** and precise.
 3. Open **Page Translator** on the glasses, check the version in the menu, and allow the camera.
 
 With the Rokid data cable (the plain one only charges), and the ADB switch on under Hi Rokid →
@@ -134,9 +136,10 @@ Read quality follows the number of camera pixels per printed line: 27 or more re
 - Translation uses the engine and models of Firefox's offline translation, through
   [foxlet-translate](https://github.com/yinvoke/foxlet-translate). On the same text from real pages it
   was clearly better than ML Kit ("anti-tank missiles" where ML Kit wrote "missiles anti-thread"). ML Kit
-  remains the fallback where that engine cannot run, such as the x86 emulator. **Not yet confirmed on
-  the glasses**: they have 1.8 GB of memory and the library's authors advise 4 GB. The page record says
-  which engine was used.
+  remains the fallback where that engine cannot run, such as the x86 emulator. It runs on
+  the glasses (confirmed 2026-12-26) although they have 1.8 GB of memory and the library's authors
+  advise 4 GB; the app frees the model before opening the camera. The page record says which engine
+  was used.
 - One page at a time: of an open book, only the page with more text in the frame is read.
 - It reads Latin-script, Chinese, Japanese, Korean, Hindi and Marathi books. It cannot read
   Cyrillic, Arabic, Greek and other scripts from a photo.

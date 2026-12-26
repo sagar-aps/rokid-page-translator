@@ -22,11 +22,11 @@ class ReplayTest {
         val translator = PageTranslator(context)
         for (file in photos) {
             val exif = ExifInterface(file)
-            val whole = BitmapFactory.decodeFile(file.path).turned(exif.rotationDegrees)
             // Photos the app saved are whole; it reads only the framed part. Up to 0.3 they were already
             // zoomed; from 0.4 on, name them page_..._z<zoom>.jpg (the zoom is in the page record).
             val zoom = Regex("_z([0-9.]+)\\.jpg$").find(file.name)?.groupValues?.get(1)?.toFloat() ?: 1f
-            val photo = if (file.name.startsWith("page_")) whole.croppedToPage(zoom) else whole
+            val photo = if (file.name.startsWith("page_")) Photo(file.readBytes(), exif.rotationDegrees).page(zoom)
+            else BitmapFactory.decodeFile(file.path).turned(exif.rotationDegrees)
             fun tag(name: String) = exif.getAttribute(name)
             val lines = translator.lines(translator.recognize(photo, 0, Languages.AUTO))
             val page = PageText.mainColumn(lines.map { it.first })

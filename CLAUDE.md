@@ -27,3 +27,6 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - Hand over only files from `dist/` (ignored by git), named with the version: an emulator build was once
   handed over
   from `build/`. `page_exit_*` and `page_crash_*` records say why the app stopped.
+- Memory is the tightest limit: the system killed the app in the foreground several times (exit reason 3)
+  while whole 12 MP photos were unpacked. Unpack only the framed part, never keep a photo during translation.
+- The camera has fixed focus (nearest focus 0.0) and allows manual exposure (63 µs to 0.3 s, ISO 50 to 12680).

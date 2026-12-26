@@ -2,12 +2,14 @@ package com.sagar.pagetranslator
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Debug
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
@@ -261,6 +263,7 @@ class MainActivity : ComponentActivity() {
         status.text = "Starting the camera…"
         scroll.visibility = View.GONE
         viewfinder.visibility = View.VISIBLE
+        lifecycleScope.launch { FirefoxEngine.unload() } // make room for the camera
         magnifyPreview()
         work {
             camera.open(preview, findViewById(R.id.frame))
@@ -277,9 +280,12 @@ class MainActivity : ComponentActivity() {
             fun record(line: String) { log.append(line).append('\n') }
             record(camera.limits())
             record(awaitStill(this))
-            val photo = testPage() ?: camera.shoot(name.takeIf { savePhotos }, zoom)
-            closeViewfinder()
+            val test = testPage()
+            val shot = if (test == null) camera.shoot(name.takeIf { savePhotos }) else null
+            closeViewfinder() // before unpacking the photo: the camera holds a lot of memory
             showPage("")
+            record("memory after the photo: ${memory()}")
+            val photo = test ?: shot!!.page(zoom)
             try {
                 PageTranslator(applicationContext).translate(
                     photo, 0, book, target,
@@ -297,6 +303,7 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             } finally {
+                record("memory at the end: ${memory()}")
                 // Next to the photo of the same name, for scripts/pull-pages.sh.
                 if (savePhotos) File(getExternalFilesDir("pages"), "$name.txt").writeText(log.toString())
             }
@@ -317,6 +324,11 @@ class MainActivity : ComponentActivity() {
                 showPage((e as? PageException)?.message ?: "Something went wrong:\n${e.message}")
             }
         }
+    }
+
+    private fun memory(): String {
+        val info = ActivityManager.MemoryInfo().also(getSystemService(ActivityManager::class.java)::getMemoryInfo)
+        return "app ${Debug.getPss() / 1024} MB, free ${info.availMem / MB} MB, killing below ${info.threshold / MB} MB"
     }
 
     /** Debug builds read files/test-page.jpg instead of the camera when it exists. */
@@ -349,6 +361,7 @@ class MainActivity : ComponentActivity() {
         const val VISIBLE_ROWS = 9
         const val ZOOM_STEP = 1.25f
         const val MAX_ZOOM = 4f
+        const val MB = 1024L * 1024
         const val IMPATIENT_MS = 1500L
         const val LEAVE_MS = 4000L
     }

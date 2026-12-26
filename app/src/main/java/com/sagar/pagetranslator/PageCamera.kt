@@ -2,7 +2,9 @@ package com.sagar.pagetranslator
 
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.provider.MediaStore
 import android.util.Size
@@ -79,21 +81,21 @@ class PageCamera(private val activity: ComponentActivity) {
     }
 
     /**
-     * The upright page, cropped to the frame. The photo is always the full sensor picture: the camera's
-     * own zoom adds noise and smears small print, so [zoom] only decides how much is cropped away.
+     * The photo as a JPEG, still packed. It is always the full sensor picture: the camera's own zoom
+     * adds noise and smears small print.
      */
-    suspend fun shoot(saveAs: String?, zoom: Float): Bitmap {
+    suspend fun shoot(saveAs: String?): Photo {
         val capture = capture ?: throw PageException("The camera is not ready yet. Tap again.")
-        return capture.await().use {
-            if (saveAs != null) savePhoto(it, saveAs)
-            it.toBitmap().turned(it.imageInfo.rotationDegrees).croppedToPage(zoom)
+        return capture.await().use { image ->
+            val buffer = image.planes[0].buffer.duplicate().apply { rewind() }
+            val jpeg = ByteArray(buffer.remaining()).also(buffer::get)
+            if (saveAs != null) savePhoto(jpeg, saveAs)
+            Photo(jpeg, image.imageInfo.rotationDegrees)
         }
     }
 
     /** Keeps the untouched JPEG (with its exposure data) in the gallery, to diagnose bad pages. */
-    private suspend fun savePhoto(image: ImageProxy, name: String) = withContext(Dispatchers.IO) {
-        val buffer = image.planes[0].buffer.duplicate().apply { rewind() }
-        val jpeg = ByteArray(buffer.remaining()).also(buffer::get)
+    private suspend fun savePhoto(jpeg: ByteArray, name: String) = withContext(Dispatchers.IO) {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -120,7 +122,27 @@ internal fun Bitmap.turned(degrees: Int): Bitmap =
     if (degrees == 0) this
     else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
 
-internal fun Bitmap.croppedToPage(zoom: Float): Bitmap {
-    val page = PageFrame.inside(width, height, zoom)
-    return Bitmap.createBitmap(this, page.left, page.top, page.width, page.height)
+/** A photo as the camera packed it, with the clockwise rotation that makes it upright. */
+class Photo(private val jpeg: ByteArray, private val rotation: Int) {
+    /**
+     * The upright page inside the frame. Only that part is unpacked: the whole photo takes 48 MB, and
+     * the glasses closed the app for lack of memory when it was unpacked twice (2026-12-26).
+     * [zoom] is the viewfinder's, and decides how much around the page is left out.
+     */
+    fun page(zoom: Float): Bitmap {
+        val decoder = BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false)
+            ?: throw IOException("Unreadable photo")
+        try {
+            val sideways = rotation % 180 != 0
+            val upright = if (sideways) PageFrame.inside(decoder.height, decoder.width, zoom)
+            else PageFrame.inside(decoder.width, decoder.height, zoom)
+            val stored = PageFrame.beforeRotation(upright, decoder.width, decoder.height, rotation)
+            val part = decoder.decodeRegion(
+                Rect(stored.left, stored.top, stored.left + stored.width, stored.top + stored.height), null,
+            )
+            return part.turned(rotation).also { if (it !== part) part.recycle() }
+        } finally {
+            decoder.recycle()
+        }
+    }
 }

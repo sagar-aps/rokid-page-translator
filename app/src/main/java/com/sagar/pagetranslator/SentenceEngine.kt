@@ -60,6 +60,11 @@ class FirefoxEngine private constructor(private val client: Foxlet, private val 
             )
         }
 
+        /** Frees the few hundred MB a loaded model takes; the next page loads it again. */
+        suspend fun unload() {
+            lock.withLock { client }?.translator?.unloadModels()
+        }
+
         private fun code(language: String) = if (language == "zh") "zh-Hans" else language
     }
 }
