@@ -5,13 +5,8 @@ import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
-import com.google.mlkit.common.model.DownloadConditions
-import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
-import com.google.mlkit.nl.translate.TranslateRemoteModel
-import com.google.mlkit.nl.translate.Translation
-import com.google.mlkit.nl.translate.TranslatorOptions
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -21,8 +16,8 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** A problem the reader can act on; the message is shown on the glasses as is. */
 class PageException(message: String) : Exception(message)
@@ -37,49 +32,63 @@ class PageTranslator(private val context: Context) {
         target: String,
         onStatus: (String) -> Unit,
         record: (String) -> Unit = {},
-        onParagraph: (original: String, translated: String) -> Unit,
+        onSentence: (original: String, translated: String, newParagraph: Boolean) -> Unit,
     ) {
         onStatus("Reading the page…")
         val started = SystemClock.elapsedRealtime()
-        val text = recognize(photo, rotation, book)
+        val lines = lines(recognize(photo, rotation, book))
         record("photo ${photo.width}x${photo.height}, read in ${SystemClock.elapsedRealtime() - started} ms")
-        text.textBlocks.flatMap { it.lines }.forEach {
-            record("line %.2f %s %s".format(Locale.ROOT, it.confidence, it.boundingBox?.toShortString(), it.text))
+        val page = PageText.mainColumn(lines.map { it.first })
+        lines.forEach { (line, confidence) ->
+            record(
+                "line %.2f [%d,%d][%d,%d] %.1f %s %s".format(
+                    Locale.ROOT, confidence, line.left, line.top, line.right, line.bottom, line.angle,
+                    if (line in page) "page" else "other", line.text,
+                ),
+            )
         }
-        val paragraphs = paragraphs(text, book)
+        val paragraphs = PageText.paragraphs(page, Languages.spaced(book))
         if (paragraphs.isEmpty()) {
             throw PageException("No text found.\n\nLook straight at the page, in good light, and tap again.")
         }
+        val advice = advice(PageText.median(lines.filter { it.first in page }.map { it.second }), PageText.linePitch(page), record)
 
         val source = if (book == Languages.AUTO) identify(paragraphs) else book
         val route = "${Languages.name(source)} → ${Languages.name(target)}"
         if (source == target) {
             onStatus("Already in ${Languages.name(target)}")
-            paragraphs.forEach { onParagraph(it, it) }
+            paragraphs.forEach { onSentence(it, it, true) }
             return
         }
 
-        ensureModels(listOf(source, target), onStatus)
         onStatus("$route …")
-        val options = TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build()
-        Translation.getClient(options).use { translator ->
-            for (paragraph in paragraphs) {
-                val translated = PageText.sentences(paragraph, Locale.forLanguageTag(source))
-                    .map { translator.translate(it).await() }
-                onParagraph(paragraph, PageText.joinLines(translated, Languages.spaced(target)))
-            }
+        val sentences = paragraphs.flatMap { paragraph ->
+            PageText.sentences(paragraph, Locale.forLanguageTag(source)).mapIndexed { i, sentence -> sentence to (i == 0) }
         }
-        val quality = PageText.median(text.textBlocks.flatMap { it.lines }.map { it.confidence })
-        val percent = (quality * 100).toInt()
-        onStatus(if (quality < CLEAR) "Blurry, read $percent% · tap to retake" else "$route · read $percent%")
+        val translating = SystemClock.elapsedRealtime()
+        val engine = Engines(context).translateAll(
+            sentences.map { it.first }, source, target,
+            onDownload = onStatus,
+            record = record,
+        ) { i, translation -> onSentence(sentences[i].first, translation, sentences[i].second) }
+        record("engine $engine took ${SystemClock.elapsedRealtime() - translating} ms")
+        onStatus(advice ?: route)
     }
 
-    private fun paragraphs(text: Text, book: String): List<String> {
-        val blocks = text.textBlocks.mapNotNull { b ->
-            b.boundingBox?.let { r -> OcrBlock(b.lines.map { l -> l.text }, r.left, r.top, r.right, r.bottom) }
+    /** What the reader could do better next time, or null when the page was read well. */
+    private fun advice(quality: Float, pitch: Float, record: (String) -> Unit): String? {
+        val percent = (quality * 100).toInt()
+        record("quality $percent% pitch ${pitch.roundToInt()} px")
+        return when {
+            quality >= CLEAR -> null
+            pitch > 0 && pitch < ENOUGH_PITCH -> "Read $percent% · hold the book closer"
+            else -> "Read $percent% · more light or hold still"
         }
-        return PageText.paragraphs(blocks, Languages.spaced(book))
     }
+
+    internal fun lines(text: Text): List<Pair<OcrLine, Float>> = text.textBlocks.flatMap { it.lines }.mapNotNull { l ->
+        l.boundingBox?.let { r -> OcrLine(l.text, r.left, r.top, r.right, r.bottom, l.angle) to l.confidence }
+    }.filter { it.first.text.isNotBlank() }
 
     /** OCR of the upright page. Also used by ReplayTest to diagnose saved photos. */
     internal suspend fun recognize(photo: Bitmap, rotation: Int, book: String): Text {
@@ -112,33 +121,21 @@ class PageTranslator(private val context: Context) {
             ?: throw PageException("Could not tell which language this is.\n\nDouble tap, then set the book language.")
     }
 
-    private suspend fun ensureModels(languages: List<String>, onStatus: (String) -> Unit) {
-        val manager = RemoteModelManager.getInstance()
-        for (language in languages.filter { it != TranslateLanguage.ENGLISH }) { // English is built in
-            val model = TranslateRemoteModel.Builder(language).build()
-            if (manager.isModelDownloaded(model).await()) continue
-            val name = Languages.name(language)
-            if (!online()) {
-                throw PageException("$name needs a one-time download (about 30 MB).\n\nConnect the glasses to Wi-Fi in the Hi Rokid app, then tap again.")
-            }
-            onStatus("Downloading $name, first time only…")
-            withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
-                manager.download(model, DownloadConditions.Builder().build()).await()
-                true
-            } ?: throw PageException("The $name download is taking too long.\n\nCheck the Wi-Fi, then tap again.")
-        }
-    }
-
-    private fun online(): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        return cm.getNetworkCapabilities(cm.activeNetwork)
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
-
     private companion object {
-        /** Median OCR confidence: 0.87 on a sharp test page, 0.77 slightly blurred, 0.55 when the
-         *  translation turned to gibberish (ReplayTest, 2026-12-25). To be tuned on real photos. */
-        const val CLEAR = 0.7f
-        const val DOWNLOAD_TIMEOUT_MS = 180_000L
+        /** Median OCR confidence. Real pages at 0.75 and more translated well. */
+        const val CLEAR = 0.75f
+
+        /** Photo pixels between printed lines. Real pages: 27 to 32 read at 75 to 81 %, 22 at 70 %, 16 at 46 %. */
+        const val ENOUGH_PITCH = 27f
+    }
+}
+
+/** Fails with advice when a first-time download is needed without a network. */
+internal fun requireOnline(context: Context, what: String) {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    val online = cm.getNetworkCapabilities(cm.activeNetwork)
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    if (!online) {
+        throw PageException("$what needs a one-time download.\n\nConnect the glasses to Wi-Fi in the Hi Rokid app, then tap again.")
     }
 }

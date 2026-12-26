@@ -3,10 +3,13 @@ package com.sagar.pagetranslator
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.hardware.camera2.CameraCharacteristics
 import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.ComponentActivity
-import androidx.camera.core.Camera
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -27,10 +30,9 @@ import kotlin.coroutines.resumeWithException
 /** Live viewfinder plus one still per page. Open only while aiming, to spare the battery. */
 class PageCamera(private val activity: ComponentActivity) {
     private var provider: ProcessCameraProvider? = null
-    private var camera: Camera? = null
     private var capture: ImageCapture? = null
 
-    suspend fun open(view: PreviewView, frame: FrameView, zoom: Float) {
+    suspend fun open(view: PreviewView, frame: FrameView) {
         val provider = ProcessCameraProvider.awaitInstance(activity).also { provider = it }
         val selector = provider.availableCameraInfos.firstOrNull()?.cameraSelector
             ?: throw PageException("No camera available.")
@@ -49,10 +51,9 @@ class PageCamera(private val activity: ComponentActivity) {
             )
             .build()
         provider.unbindAll()
-        camera = provider.bindToLifecycle(activity, selector, preview, capture)
+        provider.bindToLifecycle(activity, selector, preview, capture)
         preview.surfaceProvider = view.surfaceProvider
         this.capture = capture
-        zoomTo(zoom)
         preview.resolutionInfo?.let { info ->
             val sideways = info.rotationDegrees % 180 != 0
             val size = info.resolution
@@ -60,25 +61,32 @@ class PageCamera(private val activity: ComponentActivity) {
         }
     }
 
-    /** Zooms as far as the camera allows and returns the zoom in effect. */
-    fun zoomTo(zoom: Float): Float {
-        val camera = camera ?: return zoom
-        val range = camera.cameraInfo.zoomState.value ?: return zoom
-        return zoom.coerceIn(range.minZoomRatio, range.maxZoomRatio).also { camera.cameraControl.setZoomRatio(it) }
+    /** What the hardware can do about blur, for the page record. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    fun limits(): String {
+        val info = provider?.availableCameraInfos?.firstOrNull()?.let(Camera2CameraInfo::from) ?: return "camera unknown"
+        return "camera exposure=${info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)}ns " +
+            "iso=${info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)} " +
+            "compensation=${info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)} " +
+            "nearestFocus=${info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)} " +
+            "level=${info.getCameraCharacteristic(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)} " +
+            "capabilities=${info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList()}"
     }
 
     fun close() {
         provider?.unbindAll()
-        camera = null
         capture = null
     }
 
-    /** The upright page, cropped to the frame. */
-    suspend fun shoot(saveAs: String?): Bitmap {
+    /**
+     * The upright page, cropped to the frame. The photo is always the full sensor picture: the camera's
+     * own zoom adds noise and smears small print, so [zoom] only decides how much is cropped away.
+     */
+    suspend fun shoot(saveAs: String?, zoom: Float): Bitmap {
         val capture = capture ?: throw PageException("The camera is not ready yet. Tap again.")
         return capture.await().use {
             if (saveAs != null) savePhoto(it, saveAs)
-            it.toBitmap().turned(it.imageInfo.rotationDegrees).croppedToPage()
+            it.toBitmap().turned(it.imageInfo.rotationDegrees).croppedToPage(zoom)
         }
     }
 
@@ -112,7 +120,7 @@ internal fun Bitmap.turned(degrees: Int): Bitmap =
     if (degrees == 0) this
     else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
 
-internal fun Bitmap.croppedToPage(): Bitmap {
-    val page = PageFrame.inside(width, height)
+internal fun Bitmap.croppedToPage(zoom: Float): Bitmap {
+    val page = PageFrame.inside(width, height, zoom)
     return Bitmap.createBitmap(this, page.left, page.top, page.width, page.height)
 }

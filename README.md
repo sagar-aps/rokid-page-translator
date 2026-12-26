@@ -45,20 +45,25 @@ on-device translation that works offline once a language is downloaded.
 | Double tap | exit the app | back to the menu | back to the menu |
 
 After the tap the app waits 1 to 3 seconds, until your head is still, because the tap itself shakes
-the photo. Only the part inside the green frame is read, so keep the facing page out of it. To do that, put the
-frame's inner edge on the fold: its **left** edge when reading a right-hand page, its **right** edge
-when reading a left-hand page. Then zoom until the page fills the frame. The line above the
-translation shows how well the page was read; under 70% it asks for a retake.
+the photo. Only the part inside the green frame is read, and of that only the main column of text, so the facing
+page and other things in view are left out. When framing, put the frame's inner edge on the fold: its
+**left** edge for a right-hand page, its **right** edge for a left-hand page.
 
-Long press stays with the Rokid assistant. The menu sets the book's language (default:
-auto-detect) and the language to translate into (default: English).
+**Hold the book about 20 to 25 cm from the glasses** (estimated from the lens) rather than zooming. Zoom
+only magnifies the picture on screen; the detail comes from being close. The app says when to come closer.
 
-**Each new language needs Wi-Fi once** (about 30 MB, glasses connected through Hi Rokid). After
+The second icon, **Translate this page**, skips the menu. **Show original** puts the original and the
+translation side by side, sentence by sentence.
+
+Long press stays with the Rokid assistant. The menu sets **From** (default: auto-detect) and **To**
+(default: English).
+
+**Each new language needs Wi-Fi once** (about 40 MB, glasses connected through Hi Rokid). After
 that it works offline.
 
 ## Install
 
-1. Copy `app/build/outputs/apk/debug/app-debug.apk` to the phone.
+1. Copy `app/build/outputs/apk/release/app-release.apk` (21 MB) to the phone.
 2. Hi Rokid → Home → Toolbox → Glasses App Management → pick the APK. (Labels vary by version.)
 3. Open **Page Translator** on the glasses and allow the camera.
 
@@ -67,10 +72,10 @@ Settings → Developer: `adb install -r app-debug.apk`.
 
 ## Build and test
 
-Needs JDK 17 (`JAVA_HOME`) and Android SDK 35 (`ANDROID_HOME`).
+Needs JDK 17 (`JAVA_HOME`) and Android SDK 36 (`ANDROID_HOME`).
 
 ```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug     # arm64 APK for the glasses
+./gradlew testDebugUnitTest lintDebug assembleRelease   # arm64 APK for the glasses
 ./gradlew connectedDebugAndroidTest -Pabi=x86_64        # real OCR + translation on an emulator
 ```
 
@@ -112,9 +117,26 @@ screen_off_timeout 60000` helps), and rows can be hidden under the title: swipe 
 
 Turn wireless debugging off when done: it gives a paired computer full access to the glasses.
 
+Measured on 2026-12-26 on real pages, as the share of words read correctly:
+
+| Photo | Words right |
+| --- | --- |
+| close, no zoom, evening lamp | 93 to 95 % |
+| 3.8x zoom, daylight | 92 to 95 % |
+| 2.4x zoom, daylight, further away | 86 to 87 % |
+| 3x zoom, low light | 53 % |
+
+Read quality follows the number of camera pixels per printed line: 27 or more reads well, 16 does not.
+
 ## Limits
 
-- ML Kit translation gives the gist, not literary quality.
+- Translation uses the engine and models of Firefox's offline translation, through
+  [foxlet-translate](https://github.com/yinvoke/foxlet-translate). On the same text from real pages it
+  was clearly better than ML Kit ("anti-tank missiles" where ML Kit wrote "missiles anti-thread"). ML Kit
+  remains the fallback where that engine cannot run, such as the x86 emulator. **Not yet confirmed on
+  the glasses**: they have 1.8 GB of memory and the library's authors advise 4 GB. The page record says
+  which engine was used.
+- One page at a time: of an open book, only the page with more text in the frame is read.
 - It reads Latin-script, Chinese, Japanese, Korean, Hindi and Marathi books. It cannot read
   Cyrillic, Arabic, Greek and other scripts from a photo.
 
@@ -127,4 +149,5 @@ with Rokid or Google.
 
 ## Licence
 
-[MIT](LICENSE). ML Kit is used under Google's own terms.
+[MIT](LICENSE). ML Kit is used under Google's own terms. Translation engine: foxlet-translate (MIT); its
+models are Mozilla's (MPL-2.0).

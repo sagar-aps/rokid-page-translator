@@ -27,8 +27,8 @@ class PageTranslatorTest {
     private fun translate(photo: Bitmap, rotation: Int): String = runBlocking {
         val out = mutableListOf<String>()
         PageTranslator(ApplicationProvider.getApplicationContext())
-            .translate(photo, rotation, Languages.AUTO, "en", onStatus = {}, onParagraph = { _, translated -> out += translated })
-        out.joinToString("\n").lowercase()
+            .translate(photo, rotation, Languages.AUTO, "en", onStatus = {}, onSentence = { _, translated, _ -> out += translated })
+        out.joinToString(" ").lowercase()
     }
 
     private fun check(result: String) {

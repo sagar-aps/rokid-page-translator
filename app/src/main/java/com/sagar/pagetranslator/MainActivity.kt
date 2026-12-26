@@ -13,6 +13,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var scroll: ScrollView
     private lateinit var body: TextView
+    private lateinit var pairs: LinearLayout
     private lateinit var viewfinder: View
     private lateinit var preview: PreviewView
     private val camera by lazy { PageCamera(this) }
@@ -80,11 +82,23 @@ class MainActivity : ComponentActivity() {
         status = findViewById(R.id.status)
         scroll = findViewById(R.id.scroll)
         body = findViewById(R.id.body)
+        pairs = findViewById(R.id.pairs)
         viewfinder = findViewById(R.id.viewfinder)
         preview = findViewById(R.id.preview)
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         preview.scaleType = PreviewView.ScaleType.FIT_CENTER
         show(Screen.HOME)
+        if (savedInstanceState == null) openShortcut(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openShortcut(intent)
+    }
+
+    /** The "Translate this page" icon skips the menu. */
+    private fun openShortcut(intent: Intent) {
+        if (intent.component?.className?.endsWith(".TranslateNow") == true) aim()
     }
 
     @Suppress("RestrictedApi") // lint false positive: this is Activity's public method
@@ -130,7 +144,8 @@ class MainActivity : ComponentActivity() {
 
     private fun onSwipe(direction: Int) {
         if (screen == Screen.AIM) {
-            zoom = camera.zoomTo(zoom * if (direction > 0) ZOOM_STEP else 1 / ZOOM_STEP)
+            zoom = (zoom * if (direction > 0) ZOOM_STEP else 1 / ZOOM_STEP).coerceIn(1f, MAX_ZOOM)
+            magnifyPreview()
         } else if (screen == Screen.PAGE) {
             // Keep a little overlap so the eye finds its place.
             scroll.smoothScrollBy(0, direction * scroll.height * 3 / 4)
@@ -152,8 +167,8 @@ class MainActivity : ComponentActivity() {
     private fun rows(): List<String> = when (screen) {
         Screen.HOME -> listOf(
             "Translate page",
-            "Book: ${Languages.name(book)}",
-            "Into: ${Languages.name(target)}",
+            "From: ${Languages.name(book)}",
+            "To: ${Languages.name(target)}",
             "Show original: ${if (showOriginal) "on" else "off"}",
             "Save photos: ${if (savePhotos) "on" else "off"}",
             "Connect to a PC",
@@ -165,9 +180,10 @@ class MainActivity : ComponentActivity() {
 
     private fun render() {
         val rows = rows()
+        clearPairs()
         status.text = when (screen) {
-            Screen.PICK_BOOK -> "Book language · swipe, tap to choose"
-            Screen.PICK_TARGET -> "Translate into · swipe, tap to choose"
+            Screen.PICK_BOOK -> "Translate from · swipe, tap to choose"
+            Screen.PICK_TARGET -> "Translate to · swipe, tap to choose"
             else -> "Swipe to move · tap to open"
         }
         // A window of rows around the selection, so long lists need no scrolling.
@@ -177,16 +193,39 @@ class MainActivity : ComponentActivity() {
         scroll.scrollTo(0, 0)
     }
 
+    /** Original and translation in two boxes side by side, level with each other sentence by sentence. */
+    private fun addPair(original: String, translated: String) {
+        body.visibility = View.GONE
+        pairs.visibility = View.VISIBLE
+        val row = layoutInflater.inflate(R.layout.sentence_pair, pairs, false)
+        row.findViewById<TextView>(R.id.original).text = original
+        row.findViewById<TextView>(R.id.translated).text = translated
+        pairs.addView(row)
+    }
+
     private fun showPage(text: String) {
         screen = Screen.PAGE
+        clearPairs()
         body.text = text
         scroll.scrollTo(0, 0)
+    }
+
+    private fun clearPairs() {
+        pairs.removeAllViews()
+        pairs.visibility = View.GONE
+        body.visibility = View.VISIBLE
     }
 
     private fun closeViewfinder() {
         camera.close()
         viewfinder.visibility = View.GONE
         scroll.visibility = View.VISIBLE
+    }
+
+    /** Zoom only magnifies the picture on screen; see [PageCamera.shoot]. */
+    private fun magnifyPreview() {
+        preview.scaleX = zoom
+        preview.scaleY = zoom
     }
 
     private fun aim() {
@@ -197,10 +236,14 @@ class MainActivity : ComponentActivity() {
         }
         keepScreenOn(true)
         screen = Screen.AIM
-        status.text = "Fit the page in the frame · swipe zooms · tap"
+        status.text = "Starting the camera…"
         scroll.visibility = View.GONE
         viewfinder.visibility = View.VISIBLE
-        work { camera.open(preview, findViewById(R.id.frame), zoom) }
+        magnifyPreview()
+        work {
+            camera.open(preview, findViewById(R.id.frame))
+            status.text = "Fit the page in the frame · swipe zooms · tap"
+        }
     }
 
     private fun translatePage() {
@@ -210,8 +253,9 @@ class MainActivity : ComponentActivity() {
             val name = "page_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
             val log = StringBuilder("app ${BuildConfig.VERSION_NAME} book=$book target=$target zoom=$zoom\n")
             fun record(line: String) { log.append(line).append('\n') }
+            record(camera.limits())
             record(awaitStill(this))
-            val photo = testPage() ?: camera.shoot(name.takeIf { savePhotos })
+            val photo = testPage() ?: camera.shoot(name.takeIf { savePhotos }, zoom)
             closeViewfinder()
             showPage("")
             try {
@@ -219,11 +263,15 @@ class MainActivity : ComponentActivity() {
                     photo, 0, book, target,
                     onStatus = { status.text = it; record("status $it") },
                     record = ::record,
-                    onParagraph = { original, translated ->
+                    onSentence = { original, translated, newParagraph ->
                         record("read $original")
                         record("translated $translated")
-                        val text = if (showOriginal) "[$original]\n$translated" else translated
-                        body.append(if (body.length() == 0) text else "\n\n$text")
+                        if (showOriginal) {
+                            addPair(original, translated)
+                        } else {
+                            val gap = if (body.length() == 0) "" else if (newParagraph) "\n\n" else if (Languages.spaced(target)) " " else ""
+                            body.append(gap + translated)
+                        }
                     },
                 )
             } finally {
@@ -278,5 +326,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val VISIBLE_ROWS = 9
         const val ZOOM_STEP = 1.25f
+        const val MAX_ZOOM = 4f
     }
 }

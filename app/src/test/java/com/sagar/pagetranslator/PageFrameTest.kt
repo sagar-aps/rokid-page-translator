@@ -13,6 +13,14 @@ class PageFrameTest {
         }
     }
 
+    @Test fun zoomShrinksTheCropAroundTheCentre() {
+        val whole = PageFrame.inside(3024, 4032)
+        val zoomed = PageFrame.inside(3024, 4032, zoom = 2f)
+        assertEquals(whole.width / 2.0, zoomed.width.toDouble(), 1.0)
+        assertEquals(3024 / 2.0, zoomed.left + zoomed.width / 2.0, 1.0)
+        assertEquals(4032 / 2.0, zoomed.top + zoomed.height / 2.0, 1.0)
+    }
+
     @Test fun viewfinderAndCropShowTheSamePart() {
         val photo = PageFrame.inside(4032, 3024)
         val shown = PageFrame.fitted(448, 570, 1280, 960)

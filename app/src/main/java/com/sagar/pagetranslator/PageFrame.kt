@@ -15,9 +15,12 @@ object PageFrame {
     private const val FILL = 0.94
     private const val PAGE_ASPECT = 0.72 // width / height, between a paperback and A4
 
-    /** The page-shaped box centred in an upright picture of this size. */
-    fun inside(width: Int, height: Int): Box {
-        val h = minOf(height * FILL, width * FILL / PAGE_ASPECT)
+    /**
+     * The page-shaped box centred in an upright picture of this size. [zoom] is how much the viewfinder
+     * magnifies the picture around its centre, so the framed part of the photo shrinks by as much.
+     */
+    fun inside(width: Int, height: Int, zoom: Float = 1f): Box {
+        val h = minOf(height * FILL, width * FILL / PAGE_ASPECT) / zoom
         val w = h * PAGE_ASPECT
         return Box(((width - w) / 2).toInt(), ((height - h) / 2).toInt(), w.toInt(), h.toInt())
     }

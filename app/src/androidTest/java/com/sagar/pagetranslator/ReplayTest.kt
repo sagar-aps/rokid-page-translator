@@ -6,15 +6,13 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.mlkit.nl.languageid.LanguageIdentification
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.tasks.await
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Diagnosis, not a check: logs what every photo in files/replay reads and translates as (tag REPLAY). */
+/** Diagnosis, not a check: logs what every photo in files/replay reads as (tag REPLAY). */
 @RunWith(AndroidJUnit4::class)
 class ReplayTest {
     @Test fun replay() = runBlocking {
@@ -25,24 +23,22 @@ class ReplayTest {
         for (file in photos) {
             val exif = ExifInterface(file)
             val whole = BitmapFactory.decodeFile(file.path).turned(exif.rotationDegrees)
-            // Photos the app saved are whole; it reads only the framed part.
-            val photo = if (file.name.startsWith("page_")) whole.croppedToPage() else whole
+            // Photos the app saved are whole; it reads only the framed part. Up to 0.3 they were already
+            // zoomed; from 0.4 on, name them page_..._z<zoom>.jpg (the zoom is in the page record).
+            val zoom = Regex("_z([0-9.]+)\\.jpg$").find(file.name)?.groupValues?.get(1)?.toFloat() ?: 1f
+            val photo = if (file.name.startsWith("page_")) whole.croppedToPage(zoom) else whole
             fun tag(name: String) = exif.getAttribute(name)
-            val lines = translator.recognize(photo, 0, Languages.AUTO).textBlocks.flatMap { it.lines }
-            val confidence = lines.map { it.confidence }.sorted()
-            val guesses = LanguageIdentification.getClient().use {
-                it.identifyPossibleLanguages(lines.joinToString(" ") { l -> l.text }).await()
+            val lines = translator.lines(translator.recognize(photo, 0, Languages.AUTO))
+            val page = PageText.mainColumn(lines.map { it.first })
+            log("== ${file.name} ${photo.width}x${photo.height} exposure=${tag(ExifInterface.TAG_EXPOSURE_TIME)} " +
+                "iso=${tag(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)}")
+            if (page.isEmpty()) continue
+            val confidence = PageText.median(lines.filter { it.first in page }.map { it.second })
+            log("lines=${page.size}/${lines.size} medianConfidence=$confidence pitch=${PageText.linePitch(page)}")
+            for ((l, c) in lines) {
+                log("LINE $c [${l.left},${l.top}][${l.right},${l.bottom}] ${l.angle} ${if (l in page) "page" else "other"} ${l.text}")
             }
-            log("== ${file.name} ${photo.width}x${photo.height} rot=${exif.rotationDegrees} " +
-                "exposure=${tag(ExifInterface.TAG_EXPOSURE_TIME)} iso=${tag(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)}")
-            log("lines=${lines.size} medianConfidence=${confidence.getOrNull(confidence.size / 2)} " +
-                "medianLineHeight=${lines.map { minOf(it.boundingBox!!.height(), it.boundingBox!!.width()) }.sorted().getOrNull(lines.size / 2)}px " +
-                "languages=${guesses.take(3).map { "${it.languageTag}:${it.confidence}" }}")
-            try {
-                translator.translate(photo, 0, Languages.AUTO, "en", { log("STATUS $it") }, { log("RECORD $it") }) { original, translated ->
-                    log("READ  $original"); log("TRANS $translated")
-                }
-            } catch (e: Exception) { log("FAILED ${e.message?.replace("\n", " ")}") }
+            PageText.paragraphs(page).forEach { log("READ $it") }
         }
     }
 
