@@ -39,7 +39,7 @@ class ReplayTest {
                 "medianLineHeight=${lines.map { minOf(it.boundingBox!!.height(), it.boundingBox!!.width()) }.sorted().getOrNull(lines.size / 2)}px " +
                 "languages=${guesses.take(3).map { "${it.languageTag}:${it.confidence}" }}")
             try {
-                translator.translate(photo, 0, Languages.AUTO, "en", { log("STATUS $it") }) { original, translated ->
+                translator.translate(photo, 0, Languages.AUTO, "en", { log("STATUS $it") }, { log("RECORD $it") }) { original, translated ->
                     log("READ  $original"); log("TRANS $translated")
                 }
             } catch (e: Exception) { log("FAILED ${e.message?.replace("\n", " ")}") }

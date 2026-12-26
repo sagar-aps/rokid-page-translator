@@ -17,3 +17,6 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - The reader leaves out the facing page by putting one frame edge on the fold (left edge for a
   right-hand page, right edge for a left-hand page). Automatic page detection must keep that rule:
   the fold is the side with the least contrast, so it is the one to infer.
+- Measured on the glasses: no Google services, 4 cores, 1.8 GB RAM, gyroscope present, 12 MP photos at
+  f/2.25 with 1/30 to 1/20 s exposure indoors (blur risk). `adb install` is refused by the firmware.
+- Accuracy is scored against real pages in `pages/` (ignored): `truth.txt` holds what they say.

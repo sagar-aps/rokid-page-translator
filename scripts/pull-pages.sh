@@ -11,7 +11,14 @@ for dir in /sdcard/DCIM/Camera /sdcard/Android/data/com.sagar.pagetranslator/fil
     files=$("${adb[@]}" shell "ls $dir" | tr -d '\r' | grep '^page_' || true)
     for f in $files; do
         [ -e "pages/$f" ] && continue
-        "${adb[@]}" pull -q "$dir/$f" "pages/$f" </dev/null
+        # Not "adb pull": the glasses' firmware closes adb's file-sync connection.
+        "${adb[@]}" exec-out cat "$dir/$f" </dev/null >"pages/$f.part"
+        size=$("${adb[@]}" shell stat -c %s "$dir/$f" </dev/null | tr -d '\r')
+        if [ "$(stat -c %s "pages/$f.part")" != "$size" ]; then
+            echo "incomplete copy of $f, run again" >&2
+            exit 1
+        fi
+        mv "pages/$f.part" "pages/$f"
         new=$((new + 1))
     done
 done

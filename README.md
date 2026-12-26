@@ -99,8 +99,16 @@ The glasses and the computer must be on the same network. In the app's menu open
 1. First time only: it shows "About". Tap **Build number** seven times, then open the row again.
 2. Turn on **Wireless debugging** and open it. Choose **Pair device with pairing code** and keep that
    screen open.
-3. `adb pair <ip:port>` with the address and code shown there, then `adb connect <ip:port>` with the
-   *other* address, on the main Wireless debugging screen.
+3. On the computer run `scripts/pair-glasses.py <ip of the glasses>` and type the 6-digit code into it.
+   It finds the ports, which change every time. Pairing is needed once.
+
+Later sessions: the pairing is remembered; `adb connect <ip:port>` with the address on the Wireless
+debugging screen is enough.
+
+What the firmware allows (RG_glasses, Android 12, checked 2026-12-26): shell, logs and reading files
+work. `adb pull`, `cmd ...` and `adb install` are refused, so new versions are installed through Hi
+Rokid. The settings screens close after 5 seconds by default (`settings put system
+screen_off_timeout 60000` helps), and rows can be hidden under the title: swipe past them and back.
 
 Turn wireless debugging off when done: it gives a paired computer full access to the glasses.
 
