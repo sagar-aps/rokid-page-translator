@@ -15,6 +15,16 @@ A reading aid for paper books on Rokid Glasses (the model with a display). Stuck
 and tap: the glasses photograph the page and show its translation, which you scroll by swiping.
 Everything runs on the glasses: no phone app, account, API key or fee.
 
+![A French page, its translation, and both side by side](docs/images/overview.png)
+
+<p>
+  <img src="docs/images/aim.png" width="240" alt="Framing a page">
+  <img src="docs/images/menu.png" width="240" alt="The menu">
+</p>
+
+*Taken on an emulator with a public-domain text ("La Belle et la Bête", Leprince de Beaumont). On the lens
+black is transparent. The emulator uses the weaker fallback translator, so wording on the glasses differs.*
+
 **Status: early prototype**, tested mostly with French books. Good photos read well; dim light and blur
 still give poor translations. Reports of what it gets wrong are welcome in the
 [issues](https://github.com/sagar-aps/rokid-page-translator/issues).
