@@ -15,7 +15,13 @@ A reading aid for paper books on Rokid Glasses (the model with a display). Stuck
 and tap: the glasses photograph the page and show its translation, which you scroll by swiping.
 Everything runs on the glasses: no phone app, account, API key or fee.
 
-**Status: early prototype.** It runs on real glasses, but blurry photos still give poor translations.
+**Status: early prototype**, tested mostly with French books. Good photos read well; dim light and blur
+still give poor translations. Reports of what it gets wrong are welcome in the
+[issues](https://github.com/sagar-aps/rokid-page-translator/issues).
+
+**Privacy:** pages are read and translated on the glasses, and nothing is uploaded by the app. It uses the
+network to download languages; Google's ML Kit may also send Google usage and diagnostic data. Photos are kept
+only if you turn **Save photos** on, and then land in the glasses' gallery.
 
 ## Motivation
 
@@ -63,8 +69,8 @@ that it works offline.
 
 ## Install
 
-1. Build, then copy the arm64 release APK to `dist/PageTranslator-<version>.apk` and from there to the
-   phone. The `build/` folders may hold x86 test builds, which do not install on the glasses.
+1. Download the APK from the [latest release](https://github.com/sagar-aps/rokid-page-translator/releases/latest)
+   on your phone.
 2. Hi Rokid → Home → Toolbox → Glasses App Management → pick the APK. (Labels vary by version.)
    If it refuses: on the phone, Wi-Fi on, hotspot and VPN off, and location for Hi Rokid set to
    **always** and precise.
@@ -89,7 +95,7 @@ file exists.
 
 1. On the glasses, turn **Show original** on. Original text already wrong: the photo is the problem.
    Original right but translation wrong: the translator is.
-2. **Save photos** (on by default) keeps every page as `DCIM/Camera/page_<time>.jpg` plus a record of
+2. Turn **Save photos** on (it is off by default) to keep every page as `DCIM/Camera/page_<time>.jpg` plus a record of
    the lines read, their confidence, the translation and the timings.
    `scripts/pull-pages.sh [ip:port]` copies both into `pages/`, which git ignores.
 3. Replay them on the emulator: copy them to `files/replay/` in the app's private storage (with

@@ -8,7 +8,8 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
   Rokid SDK: it needs only the camera and key events.
 - The library `app/libs/foxlet-v0.5.0.aar` is the published release file (sha256 `5dbb3849…79ec0e`). It is
   arm64 only: the emulator always falls back to ML Kit.
-- The APK for the glasses is the **release** build (R8, compressed libraries, signed with the debug key). Test that build too:
+- The APK for the glasses is the **release** build (R8, compressed libraries, signed with the key in
+  `~/.config/rokid-page-translator/`: never commit it, and never publish a build signed with another key). Test that build too:
   temporarily add `isDebuggable = true` to it so that `files/test-page.jpg` works.
 - Assume no Google Play services: use ML Kit's bundled artifacts, never the `play-services-*` ones.
 - One swipe arrives as two arrow keys. All key handling goes through `SwipeDetector`.

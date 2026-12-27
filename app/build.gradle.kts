@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// The key that signs published versions lives outside the repo. Without it (a clone, CI) the release
+// build is signed with the local debug key and cannot update a published install.
+val signing = File(System.getProperty("user.home"), ".config/rokid-page-translator/signing.properties")
+    .takeIf(File::exists)?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
 android {
     namespace = "com.sagar.pagetranslator"
@@ -11,19 +18,27 @@ android {
         applicationId = "com.sagar.pagetranslator"
         minSdk = 29
         targetSdk = 32 // the glasses run Android 12 (API 32)
-        versionCode = 6
-        versionName = "0.4.2"
+        versionCode = 7
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The glasses are arm64. For the x86_64 emulator: -Pabi=x86_64
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") }
     }
     buildFeatures { buildConfig = true }
+    signingConfigs {
+        if (signing != null) create("published") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("storePassword")
+        }
+    }
     buildTypes {
         release { // what goes on the glasses: a third of the debug build's code
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs["debug"] // updates must carry the key of the installed app
+            signingConfig = signingConfigs.findByName("published") ?: signingConfigs["debug"]
         }
     }
     // Compressed native libraries: a much smaller file to send through Hi Rokid.

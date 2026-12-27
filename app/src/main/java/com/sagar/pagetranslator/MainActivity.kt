@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         get() = prefs.getBoolean("showOriginal", false)
         set(value) = prefs.edit { putBoolean("showOriginal", value) }
     private var savePhotos: Boolean
-        get() = prefs.getBoolean("savePhotos", true)
+        get() = prefs.getBoolean("savePhotos", false)
         set(value) = prefs.edit { putBoolean("savePhotos", value) }
 
     private var zoom: Float
