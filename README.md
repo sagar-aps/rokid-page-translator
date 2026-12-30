@@ -76,7 +76,7 @@ page and other things in view are left out. When framing, put the frame's inner 
 **Hold the book about 20 to 25 cm from the glasses** (estimated from the lens) rather than zooming. Zoom
 only magnifies the picture on screen; the detail comes from being close. The app says when to come closer.
 
-The second icon, **Translate this page**, skips the menu. **Show original** puts the original and the
+The app opens on the capture screen; double tap for the menu. **Show original** puts the original and the
 translation side by side, sentence by sentence.
 
 Long press stays with the Rokid assistant. The menu sets **From** (default: auto-detect) and **To**

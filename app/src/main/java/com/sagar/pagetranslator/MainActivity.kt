@@ -32,7 +32,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Home: swipe picks a row, tap opens it. Aim: fit the page in the frame, swipe zooms, tap takes the
+ * Opens on Aim. Home: swipe picks a row, tap opens it. Aim: fit the page in the frame, swipe zooms, tap takes the
  * photo. Page: swipe scrolls, tap aims at the next page. Double tap goes home; twice there, exits.
  */
 @SuppressLint("SetTextI18n") // English-only interface
@@ -93,17 +93,13 @@ class MainActivity : ComponentActivity() {
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         preview.scaleType = PreviewView.ScaleType.FIT_CENTER
         show(Screen.HOME)
-        if (savedInstanceState == null) openShortcut(intent)
+        if (savedInstanceState == null) aim() // the reader is holding a book: no menu in between
     }
 
+    /** Opened again while still running: back to the capture screen, unless a page is being read. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openShortcut(intent)
-    }
-
-    /** The "Translate this page" icon skips the menu. */
-    private fun openShortcut(intent: Intent) {
-        if (intent.component?.className?.endsWith(".TranslateNow") == true) aim()
+        if (screen == Screen.HOME) aim()
     }
 
     @Suppress("RestrictedApi") // lint false positive: this is Activity's public method
@@ -267,7 +263,7 @@ class MainActivity : ComponentActivity() {
         magnifyPreview()
         work {
             camera.open(preview, findViewById(R.id.frame))
-            status.text = "Fit the page in the frame · swipe zooms · tap"
+            status.text = "Tap: photo · swipe: zoom · 2 taps: menu"
         }
     }
 

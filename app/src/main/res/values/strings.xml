@@ -1,5 +1,3 @@
 <resources>
     <string name="app_name">Page Translator</string>
-    <!-- Second icon, straight to the capture screen. Also a name to try saying to the assistant. -->
-    <string name="translate_now">Translate this page</string>
 </resources>
