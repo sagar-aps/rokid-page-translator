@@ -34,9 +34,12 @@ black is transparent. The emulator uses the weaker fallback translator, so wordi
 still give poor translations. Reports of what it gets wrong are welcome in the
 [issues](https://github.com/sagar-aps/rokid-page-translator/issues).
 
-**Privacy:** pages are read and translated on the glasses, and nothing is uploaded by the app. It uses the
-network to download languages; Google's ML Kit may also send Google usage and diagnostic data. Photos are kept
-only if you turn **Save photos** on, and then land in the glasses' gallery.
+**Privacy:** photos, page text and translations are processed on the glasses and are not uploaded. The app does
+contain telemetry that is not ours: Google's ML Kit, which reads the text, sends Google
+[usage and diagnostic data](https://developers.google.com/ml-kit/android-data-disclosure) when there is a network,
+such as the device model, app version, a per-installation identifier, timings, errors and the languages used. With
+Wi-Fi off, nothing can be sent. The network is otherwise needed only to download a language. Photos are kept only
+if you turn **Save photos** on, and then land in the glasses' gallery.
 
 ## Motivation
 
