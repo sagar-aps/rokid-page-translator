@@ -15,6 +15,11 @@ A reading aid for paper books on Rokid Glasses (the model with a display). Stuck
 and tap: the glasses photograph the page and show its translation, which you scroll by swiping.
 Everything runs on the glasses: no phone app, account, API key or fee.
 
+### [⬇ Download the APK](https://github.com/sagar-aps/rokid-page-translator/releases/latest) · [How to install](#install)
+
+It is not in Rokid's own app list: download the file `PageTranslator-….apk` on your phone and install it on the
+glasses with the Hi Rokid app.
+
 ![A French page, its translation, and both side by side](docs/images/overview.png)
 
 <p>
