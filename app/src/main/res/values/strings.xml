@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Page Translator</string>
+    <string name="voice_start">Page Translator voice start</string>
+    <string name="voice_start_description">Lets the "Translate This Page" app open Page Translator on its camera screen. It does not read the screen or your input: Android only lets a service of this kind open an app from the background.</string>
 </resources>

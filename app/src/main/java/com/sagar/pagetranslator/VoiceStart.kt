@@ -1,15 +1,11 @@
 package com.sagar.pagetranslator
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
-import android.content.BroadcastReceiver
+import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
+import android.view.accessibility.AccessibilityEvent
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -21,18 +17,23 @@ import kotlin.concurrent.thread
 /**
  * "Hi Rokid" opens AIUI apps by name but refuses installed apps like this one. So a tiny AIUI app
  * (folder aiui/) is opened by voice and asks this service, over the glasses' own loopback address, to
- * bring up the capture screen. Runs in its own small process, without the text reader's memory.
+ * bring up the capture screen.
+ *
+ * It is an accessibility service only because Android lets those open a screen from the background. The
+ * other way, "display over other apps", is switched off on devices with little memory, such as the
+ * glasses. It asks for no events and no screen content. Android starts it again after a restart. It has
+ * its own small process, without the text reader's memory.
  */
-class VoiceStart : Service() {
+class VoiceStart : AccessibilityService() {
     private var server: ServerSocket? = null
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION, notification())
+    override fun onServiceConnected() {
         if (server == null) listen()
-        return START_STICKY
     }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         server?.close()
@@ -64,24 +65,15 @@ class VoiceStart : Service() {
         val reader = client.getInputStream().bufferedReader()
         val lines = generateSequence(reader::readLine).takeWhile(String::isNotEmpty).take(50).toList()
         val status = VoiceRequest.status(lines)
-        val allowed = Settings.canDrawOverlays(this) // without it Android silently ignores startActivity from here
         if (status == 200) {
-            log("open asked, overlay permission=$allowed")
+            log("open asked")
             startActivity(MainActivity.captureIntent(this))
         }
-        val body = """{"ok":${status == 200},"allowed":$allowed}"""
+        val body = """{"ok":${status == 200}}"""
         client.getOutputStream().write(
             ("HTTP/1.1 $status ${if (status == 200) "OK" else "Refused"}\r\nContent-Type: application/json\r\n" +
                 "Content-Length: ${body.length}\r\nConnection: close\r\n\r\n$body").toByteArray(),
         )
-    }
-
-    private fun notification(): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Voice start", NotificationManager.IMPORTANCE_MIN),
-        )
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Page Translator can be started by voice").build()
     }
 
     /** One small file, next to the page records, to see from a computer what happened. */
@@ -92,27 +84,14 @@ class VoiceStart : Service() {
         file.appendText("${Date()} $message\n")
     }
 
-    /** The firmware may not deliver this; opening the app starts the service as well. */
-    class AtBoot : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BOOT_COMPLETED && wanted(context)) start(context)
-        }
-    }
-
     companion object {
         const val PORT = 38471
-        private const val NOTIFICATION = 1
-        private const val CHANNEL = "voice"
 
-        private fun prefs(context: Context) = context.getSharedPreferences("settings", MODE_PRIVATE)
-        fun wanted(context: Context) = prefs(context).getBoolean("voiceStart", false)
-        fun want(context: Context, on: Boolean) {
-            prefs(context).edit().putBoolean("voiceStart", on).apply()
-            if (on) start(context) else context.stopService(Intent(context, VoiceStart::class.java))
-        }
-
-        fun start(context: Context) {
-            context.startForegroundService(Intent(context, VoiceStart::class.java))
+        /** Turned on by the user in Android's accessibility settings. */
+        fun isOn(context: Context): Boolean {
+            val me = ComponentName(context, VoiceStart::class.java)
+            return Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                .split(':').any { ComponentName.unflattenFromString(it) == me }
         }
     }
 }

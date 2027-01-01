@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Bundle
 import android.os.Debug
 import android.provider.Settings
@@ -107,24 +106,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (VoiceStart.wanted(this)) VoiceStart.start(this)
-        if (screen == Screen.HOME) render() // back from the permission screen
-    }
-
-    /** Voice start needs "display over other apps": Android lets no other app open a screen from the background. */
-    private fun toggleVoiceStart() {
-        val on = !VoiceStart.wanted(this)
-        VoiceStart.want(this, on)
-        render()
-        if (on && !Settings.canDrawOverlays(this)) {
-            openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-    }
-
-    private fun voiceState() = when {
-        !VoiceStart.wanted(this) -> "off"
-        Settings.canDrawOverlays(this) -> "on"
-        else -> "needs permission"
+        if (screen == Screen.HOME) render() // back from the accessibility settings
     }
 
     @Suppress("RestrictedApi") // lint false positive: this is Activity's public method
@@ -180,7 +162,7 @@ class MainActivity : ComponentActivity() {
                 2 -> show(Screen.PICK_TARGET, Languages.targets().indexOf(target))
                 3 -> { showOriginal = !showOriginal; render() }
                 4 -> { savePhotos = !savePhotos; render() }
-                5 -> toggleVoiceStart()
+                5 -> openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 6 -> openDebuggingSettings()
                 else -> startActivity(Intent().setClassName(this, "com.sagar.pagetranslator.SpeedTestActivity"))
             }
@@ -218,7 +200,7 @@ class MainActivity : ComponentActivity() {
             "To: ${Languages.name(target)}",
             "Show original: ${if (showOriginal) "on" else "off"}",
             "Save photos: ${if (savePhotos) "on" else "off"}",
-            "Voice start: ${voiceState()}",
+            "Voice start: ${if (VoiceStart.isOn(this)) "on" else "off"}",
             "Connect to a PC",
         ) + if (BuildConfig.SPEED_TEST) listOf("Speed test") else emptyList()
         Screen.PICK_BOOK -> Languages.books().map(Languages::name)

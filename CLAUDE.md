@@ -34,6 +34,9 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - Voice start: `VoiceStart.kt` listens on 127.0.0.1:38471 in its own process; `aiui/` is the AIUI app that calls it.
   Port and header must match. Keep its name different from "Page Translator", which the assistant refuses. Check and
   preview it with `.tools/aix/node_modules/.bin/aix check|preview aiui`.
+- Voice start is an accessibility service on purpose: "display over other apps" is refused on the glasses ("feature
+  has been turned off because it slows down your phone", a low-memory device).
+- Testing: `uiautomator dump` fails while the camera preview moves, and then an old dump is read. Use screenshots.
 - Build type `bench` = release + "Speed test" row for PaddleOCR (issue #3). Its two models go in
   `app/src/bench/assets/` (ignored): `det.onnx` and `rec.onnx`, from the Python package rapidocr. Line finding at
   736 px reads as well as at 2400 (96 % of words) and needs 177 MB instead of 837.

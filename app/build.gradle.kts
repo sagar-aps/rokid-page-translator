@@ -18,8 +18,8 @@ android {
         applicationId = "com.sagar.pagetranslator"
         minSdk = 29
         targetSdk = 32 // the glasses run Android 12 (API 32)
-        versionCode = 9
-        versionName = "0.6.0"
+        versionCode = 10
+        versionName = "0.6.1"
         buildConfigField("boolean", "SPEED_TEST", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The glasses are arm64. For the x86_64 emulator: -Pabi=x86_64

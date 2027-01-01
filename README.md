@@ -104,14 +104,16 @@ Settings → Developer: `adb install -r app-debug.apk`.
 Translator, inside the glasses, to show the capture screen. Tested on an emulator and in Rokid's AIUI preview,
 not yet on the glasses.
 
-1. In Page Translator's menu (double tap) turn on **Voice start** and allow "display over other apps": without it
-   Android does not let an app open a screen from the background.
+1. In Page Translator's menu (double tap) open **Voice start** and turn on the accessibility service **Page
+   Translator voice start**. Android warns that such a service can read the screen; this one asks for no screen
+   content, events or key presses. It is needed because Android lets only such a service open a screen from the
+   background on devices with little memory, such as the glasses.
 2. Import the folder `aiui` of this repository in [AIUI Studio](https://aiui-global.rokid.com/), package and save
    it, then in Hi Rokid: Settings → Developer Options → AIUI → Update glasses resource.
 3. Say "Hi Rokid, open Translate This Page".
 
 Voice start keeps a small service running (about 9 MB on the emulator), reachable only from the glasses
-themselves. After restarting the glasses you may have to open Page Translator once.
+themselves. Android starts it again after a restart.
 
 ## Build and test
 

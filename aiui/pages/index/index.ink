@@ -9,8 +9,7 @@
 // Must match PORT and the header in VoiceStart.kt.
 const URL = 'http://127.0.0.1:38471/open';
 const TRIES = 3;
-const HELP = 'Open Page Translator once, and in its menu turn on "Voice start". Then try again. ' +
-  'This is also needed after restarting the glasses.';
+const HELP = 'In the menu of Page Translator, open "Voice start" and turn on the service. Then try again.';
 
 export default {
   data: { title: 'Opening Page Translator…', help: '' },
@@ -37,12 +36,11 @@ export default {
       success: (res) => {
         if (res.statusCode !== 200) return retry();
         this.opened = true;
-        const answer = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
         // Still visible after a while: Android did not let Page Translator open itself.
         this.timer = setTimeout(() => this.setData({
           title: 'Page Translator could not open',
-          help: 'In its menu, turn "Voice start" off and on, and allow it to display over other apps.',
-        }), answer.allowed ? 4000 : 500);
+          help: 'In its menu, open "Voice start", turn the service off and on, and try again.',
+        }), 4000);
       },
       fail: retry,
     });
