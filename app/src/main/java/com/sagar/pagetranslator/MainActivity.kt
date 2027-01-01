@@ -4,10 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.os.Debug
 import android.provider.Settings
@@ -99,7 +101,30 @@ class MainActivity : ComponentActivity() {
     /** Opened again while still running: back to the capture screen, unless a page is being read. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(CAPTURE, false) && screen != Screen.AIM) show(Screen.HOME) // drops the page on screen
         if (screen == Screen.HOME) aim()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (VoiceStart.wanted(this)) VoiceStart.start(this)
+        if (screen == Screen.HOME) render() // back from the permission screen
+    }
+
+    /** Voice start needs "display over other apps": Android lets no other app open a screen from the background. */
+    private fun toggleVoiceStart() {
+        val on = !VoiceStart.wanted(this)
+        VoiceStart.want(this, on)
+        render()
+        if (on && !Settings.canDrawOverlays(this)) {
+            openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+    }
+
+    private fun voiceState() = when {
+        !VoiceStart.wanted(this) -> "off"
+        Settings.canDrawOverlays(this) -> "on"
+        else -> "needs permission"
     }
 
     @Suppress("RestrictedApi") // lint false positive: this is Activity's public method
@@ -155,7 +180,9 @@ class MainActivity : ComponentActivity() {
                 2 -> show(Screen.PICK_TARGET, Languages.targets().indexOf(target))
                 3 -> { showOriginal = !showOriginal; render() }
                 4 -> { savePhotos = !savePhotos; render() }
-                else -> openDebuggingSettings()
+                5 -> toggleVoiceStart()
+                6 -> openDebuggingSettings()
+                else -> startActivity(Intent().setClassName(this, "com.sagar.pagetranslator.SpeedTestActivity"))
             }
             Screen.PICK_BOOK -> { book = Languages.books()[selected]; show(Screen.HOME) }
             Screen.PICK_TARGET -> { target = Languages.targets()[selected]; show(Screen.HOME) }
@@ -191,8 +218,9 @@ class MainActivity : ComponentActivity() {
             "To: ${Languages.name(target)}",
             "Show original: ${if (showOriginal) "on" else "off"}",
             "Save photos: ${if (savePhotos) "on" else "off"}",
+            "Voice start: ${voiceState()}",
             "Connect to a PC",
-        )
+        ) + if (BuildConfig.SPEED_TEST) listOf("Speed test") else emptyList()
         Screen.PICK_BOOK -> Languages.books().map(Languages::name)
         Screen.PICK_TARGET -> Languages.targets().map(Languages::name)
         Screen.AIM, Screen.PAGE -> emptyList()
@@ -339,8 +367,12 @@ class MainActivity : ComponentActivity() {
         // "developer options enabled" flag is no proof: it can be set without unlocking the screen.
         val handler = developer.resolveActivity(packageManager)
         val unlocked = handler != null && "Disabled" !in handler.className
+        openSettings(if (unlocked) developer else Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+    }
+
+    private fun openSettings(intent: Intent) {
         try {
-            startActivity(if (unlocked) developer else Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+            startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Log.e("PageTranslator", "no settings screen", e)
             status.text = "Not available"
@@ -353,12 +385,18 @@ class MainActivity : ComponentActivity() {
         if (on) window.addFlags(flag) else window.clearFlags(flag)
     }
 
-    private companion object {
-        const val VISIBLE_ROWS = 9
-        const val ZOOM_STEP = 1.25f
-        const val MAX_ZOOM = 4f
-        const val MB = 1024L * 1024
-        const val IMPATIENT_MS = 1500L
-        const val LEAVE_MS = 4000L
+    companion object {
+        private const val CAPTURE = "capture"
+
+        /** Opens the capture screen, whatever the app was showing. */
+        fun captureIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(CAPTURE, true)
+
+        private const val VISIBLE_ROWS = 9
+        private const val ZOOM_STEP = 1.25f
+        private const val MAX_ZOOM = 4f
+        private const val MB = 1024L * 1024
+        private const val IMPATIENT_MS = 1500L
+        private const val LEAVE_MS = 4000L
     }
 }

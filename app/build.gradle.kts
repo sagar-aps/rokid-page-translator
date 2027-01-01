@@ -18,8 +18,9 @@ android {
         applicationId = "com.sagar.pagetranslator"
         minSdk = 29
         targetSdk = 32 // the glasses run Android 12 (API 32)
-        versionCode = 8
-        versionName = "0.5.1"
+        versionCode = 9
+        versionName = "0.6.0"
+        buildConfigField("boolean", "SPEED_TEST", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The glasses are arm64. For the x86_64 emulator: -Pabi=x86_64
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") }
@@ -39,6 +40,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("published") ?: signingConfigs["debug"]
+        }
+        create("bench") { // the release plus a menu row that times PaddleOCR on the glasses (issue #3)
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SPEED_TEST", "true")
+            proguardFile("bench-rules.pro")
         }
     }
     // Compressed native libraries: a much smaller file to send through Hi Rokid.
@@ -76,6 +83,8 @@ dependencies {
     // The release file, sha256 checked: not on Maven Central yet.
     implementation(files("libs/foxlet-v0.5.0.aar"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    "benchImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.exifinterface:exifinterface:1.3.2")

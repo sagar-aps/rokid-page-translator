@@ -97,6 +97,22 @@ that it works offline.
 With the Rokid data cable (the plain one only charges), and the ADB switch on under Hi Rokid →
 Settings → Developer: `adb install -r app-debug.apk`.
 
+## Start by voice (experimental)
+
+"Hi Rokid" opens AIUI apps by name, but refuses apps installed from an APK. The small AIUI app in
+[`aiui/`](aiui), **Translate This Page**, works around that: you open it by voice and it asks Page
+Translator, inside the glasses, to show the capture screen. Tested on an emulator and in Rokid's AIUI preview,
+not yet on the glasses.
+
+1. In Page Translator's menu (double tap) turn on **Voice start** and allow "display over other apps": without it
+   Android does not let an app open a screen from the background.
+2. Import the folder `aiui` of this repository in [AIUI Studio](https://aiui-global.rokid.com/), package and save
+   it, then in Hi Rokid: Settings → Developer Options → AIUI → Update glasses resource.
+3. Say "Hi Rokid, open Translate This Page".
+
+Voice start keeps a small service running (about 9 MB on the emulator), reachable only from the glasses
+themselves. After restarting the glasses you may have to open Page Translator once.
+
 ## Build and test
 
 Needs JDK 17 (`JAVA_HOME`) and Android SDK 36 (`ANDROID_HOME`).

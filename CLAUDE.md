@@ -31,3 +31,9 @@ Motivation, use, install, build, debugging: `README.md`. Tracker: GitHub issues
 - Memory is the tightest limit: the system killed the app in the foreground several times (exit reason 3)
   while whole 12 MP photos were unpacked. Unpack only the framed part, never keep a photo during translation.
 - The camera has fixed focus (nearest focus 0.0) and allows manual exposure (63 µs to 0.3 s, ISO 50 to 12680).
+- Voice start: `VoiceStart.kt` listens on 127.0.0.1:38471 in its own process; `aiui/` is the AIUI app that calls it.
+  Port and header must match. Keep its name different from "Page Translator", which the assistant refuses. Check and
+  preview it with `.tools/aix/node_modules/.bin/aix check|preview aiui`.
+- Build type `bench` = release + "Speed test" row for PaddleOCR (issue #3). Its two models go in
+  `app/src/bench/assets/` (ignored): `det.onnx` and `rec.onnx`, from the Python package rapidocr. Line finding at
+  736 px reads as well as at 2400 (96 % of words) and needs 177 MB instead of 837.

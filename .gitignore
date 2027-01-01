@@ -9,3 +9,6 @@ page_*.jpg
 *.jks
 /pages/
 /dist/
+/app/src/bench/assets/
+/aiui/.aix/
+*.aix

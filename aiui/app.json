@@ -1,0 +1,10 @@
+{
+  "name": "Translate This Page",
+  "description": "Opens the Page Translator app on its capture screen, to translate the page of the paper book in front of you. Say: translate this page.",
+  "pages": ["pages/index/index"],
+  "permissions": ["INTERNET"],
+  "engine": ">=0.17.0",
+  "window": {
+    "navigationBarTitleText": "Translate This Page"
+  }
+}
